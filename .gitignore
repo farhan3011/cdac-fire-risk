@@ -1,0 +1,21 @@
+# Data files (too large for GitHub)
+data/
+*.csv
+*.pkl
+*.joblib
+*.h5
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# Mac junk
+.DS_Store
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Model weights
+models/*.json
+models/*.bin
