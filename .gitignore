@@ -19,3 +19,4 @@ __pycache__/
 # Model weights
 models/*.json
 models/*.bin
+firms_clean.csv

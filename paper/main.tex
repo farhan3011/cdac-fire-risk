@@ -1,0 +1,58 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{hyperref}
+
+\begin{document}
+
+\title{Forest Fire Susceptibility Assessment Using\\
+Machine Learning and Satellite-Derived Features}
+
+\author{\IEEEauthorblockN{Your Name}
+\IEEEauthorblockA{C-DAC CINE Guwahati\\
+Email: your@email.com}}
+
+\maketitle
+
+\begin{abstract}
+% Write this last
+\end{abstract}
+
+\section{Introduction}
+Forest fires represent one of the most destructive natural hazards 
+globally, causing significant ecological, economic, and human losses 
+annually. Traditional fire danger rating systems such as the Canadian 
+Forest Fire Weather Index (FWI) rely on fixed meteorological thresholds 
+and lack the ability to dynamically learn from historical fire patterns.
+
+This paper presents a data-driven framework for global forest fire 
+susceptibility assessment using machine learning. The system trains on 
+historical fire hotspot records from NASA FIRMS (2021--2023), ERA5 
+reanalysis meteorological data, and satellite-derived Normalized 
+Difference Vegetation Index (NDVI) anomalies via Google Earth Engine. 
+At inference, live meteorological data is fetched via the OpenWeatherMap 
+API to output a calibrated fire susceptibility probability score for 
+any user-specified global coordinates.
+
+Critically, this system models fire \textit{susceptibility} rather than 
+ignition prediction, acknowledging that the majority of ignition events 
+are stochastic and human-caused, and therefore not predictable from 
+environmental conditions alone.
+
+\section{Related Work}
+% You will fill this after literature review
+
+\section{Data and Methodology}
+% You will fill this as we build the pipeline
+
+\section{Results and Discussion}
+% You will fill this in Week 6
+
+\section{Conclusion}
+% You will fill this in Week 7
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
