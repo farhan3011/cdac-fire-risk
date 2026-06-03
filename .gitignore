@@ -22,3 +22,4 @@ models/*.bin
 firms_clean.csv
 notebooks/cache/
 .DS_Store
+config.py
