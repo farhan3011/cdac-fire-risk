@@ -1,0 +1,48 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash \"/Users/farhandhattiwala/Documents/cdac/.dual-graph/prime.sh\""
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash \"/Users/farhandhattiwala/Documents/cdac/.dual-graph/prime.sh\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash \"/Users/farhandhattiwala/Documents/cdac/.dual-graph/stop.sh\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|Bash|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "DG_DATA_DIR=\"/Users/farhandhattiwala/Documents/cdac/.dual-graph\" /Users/farhandhattiwala/.dual-graph/venv/bin/python3 -c \"from graperoot.undo_shield import main; main()\""
+          }
+        ]
+      }
+    ]
+  }
+}
