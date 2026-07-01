@@ -24,3 +24,4 @@ notebooks/cache/
 .DS_Store
 config.py
 .dual-graph/
+.claude
