@@ -5,7 +5,7 @@
 [![XGBoost](https://img.shields.io/badge/XGBoost-1.7.6-green)](https://xgboost.readthedocs.io)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
 
-A two-stage machine learning pipeline for forest fire susceptibility mapping in Northeast India, developed as part of a C-DAC CINE internship. The model outperforms the Canadian Fire Weather Index (FWI) — the standard benchmark since 1970 — by **+6.7 percentage points** on unseen holdout data.
+A two-stage machine learning pipeline for forest fire susceptibility mapping in Northeast India, developed as part of a C-DAC CINE internship. The model beats a same-day meteorological baseline by **+6.7 percentage points**, and beats the actual recursive Van Wagner Fire Weather Index — evaluated directly against real fire occurrence, not just assumed — by **+33 percentage points**.
 
 **[→ Try the live app](https://huggingface.co/spaces/farhan3011/cdac-fire-risk)**
 
@@ -15,25 +15,29 @@ A two-stage machine learning pipeline for forest fire susceptibility mapping in 
 
 | Model | ROC-AUC |
 |---|---|
-| FWI Baseline (Canadian, 1970) | 0.9105 |
-| Logistic Regression | 0.8823 |
-| XGBoost V1 | 0.9412 |
-| XGBoost V2 (+ human activity) | 0.9736 |
-| **XGBoost V3 (+ SAR + Jhum)** | **0.9777** |
+| Meteorological baseline (same-day FWI inputs) | 0.9105 |
+| Real recursive Van Wagner FWI (validated directly on 40-cell subset) | 0.6477 |
+| XGBoost V1 (weather + vegetation) | 0.9332 |
+| XGBoost V2 (+ terrain + human activity) | 0.9736 |
+| **XGBoost V3 (+ SAR + Jhum intensity)** | **0.9777** |
 
-- **F1-Score:** 0.9301  
-- **Cross-year stability:** ±0.0011 std dev (leave-one-year-out CV)  
+- **F1-Score:** 0.9337 (Precision 0.9159, Recall 0.9522)
+- **Cross-year stability:** 0.9772 ± 0.0003 (3-fold leave-one-year-out CV)
+- **Spatial generalization:** 0.9572 ROC-AUC on a fully unseen eastern region (longitude holdout), confirming the model isn't just memorizing spatial autocorrelation
 - **Evaluation:** Trained on 2021–22, tested on unseen 2023 data
+
+> The real FWI number above isn't a simplified proxy — it's the full recursive Van Wagner System (FFMC/DMC/DC/ISI/BUI/FWI) implemented from scratch and validated against actual FIRMS fire detections on a stratified 40-cell subset (Mann-Whitney p = 4.98×10⁻¹⁹⁵, point-biserial r = 0.2009). It's close to the ~0.69 global mean reported in independent literature, and on the low end expected for a tropical, human-dominated fire regime the original FWI wasn't designed for.
 
 ---
 
 ## Key Features
 
 **Why this model is novel:**
-- First ML fire risk model for Northeast India that incorporates human activity features
-- Jhum (slash-and-burn) cultivation intensity — a region-specific predictor unique to NE India
-- Sentinel-1 SAR backscatter (VV/VH) for pre-fire dry condition detection
-- SHAP analysis confirms human features (`fire_frequency_3yr`, `dist_to_railway`, `jhum_intensity`) are among the top predictors — not just weather
+- One of the few ML fire risk models for Northeast India that incorporates human activity features directly, rather than treating fire risk as purely weather-driven
+- Jhum (shifting cultivation) intensity — a dynamic, fire-history-informed index, not a static land-cover proportion like prior regional work
+- Sentinel-1 SAR backscatter (VV/VH + ratio) for pre-fire dryness detection, independent of cloud cover
+- SHAP analysis confirms human-activity features (`fire_frequency_3yr`, `dist_to_railway`) rank above several weather variables — not just an afterthought
+- Directly benchmarked against a from-scratch, numerically-validated implementation of the real Van Wagner FWI, not just a same-day approximation
 
 ---
 
@@ -46,12 +50,12 @@ User Location + Date
 ┌──────────────────────┐
 │  Stage 1             │  Random Forest
 │  Ignition Zone       │  → Infrastructure / Repeat Burn /
-│  Classifier          │    Encroachment / Agricultural / Wilderness
+│  Classifier          │    Encroachment / Agricultural-Jhum / Wilderness
 └──────────┬───────────┘
            │  zone class (feature)
            ▼
 ┌──────────────────────┐
-│  Stage 2             │  XGBoost V3 (20 features)
+│  Stage 2             │  XGBoost V3 (21 features)
 │  Fire Risk Scorer    │  → Risk score 0–1
 └──────────┬───────────┘
            │
@@ -61,19 +65,21 @@ User Location + Date
 
 ---
 
-## Feature Set (V3 — 20 features)
+## Feature Set (V3 — 21 features)
 
 | Category | Features |
 |---|---|
 | ERA5 Weather | temperature, humidity, wind_speed, precipitation |
 | MODIS NDVI | ndvi_current, ndvi_anomaly |
 | SRTM Terrain | elevation, slope, aspect |
-| OSM Infrastructure | dist_to_road, dist_to_river, dist_to_settlement |
-| Human Activity | dist_to_railway, population_density, fire_frequency_3yr, days_since_last_fire |
-| Temporal | month, is_peak_season, is_dry_season |
-| Stage-1 output | ignition_zone_class |
-| SAR (Sentinel-1) | sar_vv, sar_vh |
+| OSM Infrastructure | dist_to_railway, dist_to_river |
+| Human Activity | population_density, fire_frequency_3yr, days_since_last_fire |
+| Temporal | month, is_peak_season |
+| SAR (Sentinel-1) | sar_vv, sar_vh, sar_vh_vv_ratio |
 | Jhum | jhum_intensity |
+| Stage-1 output | ignition_zone_pred |
+
+> `is_dry_season` was engineered during preprocessing but excluded from the final trained model — flagged as an open item for a future ablation study rather than silently dropped.
 
 ---
 
@@ -84,11 +90,11 @@ User Location + Date
 | ERA5 (ECMWF) | Historical weather (temperature, humidity, wind, precipitation) |
 | MODIS MOD13A3 | NDVI (vegetation greenness) |
 | SRTM 30m | Elevation, slope, aspect |
-| OpenStreetMap | Road, railway, river, settlement distances |
+| OpenStreetMap | Railway, river distances |
 | WorldPop | Population density |
-| NASA FIRMS | Historical fire locations (2018–2023) |
-| Sentinel-1 (GEE) | SAR backscatter (VV/VH polarisation) |
-| Custom | Jhum cultivation intensity index |
+| NASA FIRMS | Historical fire detections (2021–2023) |
+| Sentinel-1 (GEE) | SAR backscatter (VV/VH polarisation + ratio) |
+| Custom | Jhum cultivation intensity index (fire-history-informed, not static land-cover) |
 
 ---
 
@@ -134,7 +140,7 @@ DATA_PATH = "data/"
 MODELS_PATH = "models/"
 ```
 
-**3. Download models and data**  
+**3. Download models and data**
 Models are not in this repo. Download from the [Hugging Face Space](https://huggingface.co/spaces/farhan3011/cdac-fire-risk) or contact the author.
 
 **4. Run**
@@ -165,7 +171,7 @@ Enter a location in Northeast India, select a date, and the app will fetch live 
 
 ## Acknowledgements
 
-Developed at **C-DAC CINE, Guwahati** under the supervision of **Scientist Md Farukh Abudin**.  
+Developed at **C-DAC CINE, Guwahati** under the supervision of **Scientist Md Farukh Abudin**.
 Internship period: May 30 – July 19, 2026.
 
 ---
