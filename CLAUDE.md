@@ -1,3 +1,57 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+# Project: forest fire risk, Northeast India
+
+ML fire-risk model for the 8 NE Indian states (C-DAC CINE internship), being prepared as a paper for IEEE InGARSS 2027. `README.md` describes the **old v3 model** (two-stage RF→XGBoost, ROC-AUC 0.978). A methodological audit showed that number was inflated. The details are in `reports/NE India fire risk paper roadmap.md` and `research_notes/`. **v4 is the current pipeline**, and the resume state is in `CONTEXT.md`.
+
+## Environment
+
+- Use the conda env python directly: `~/miniforge3/envs/fireenv/bin/python` (Python 3.10, xgboost pinned to 1.7.6; see `requirements.txt`).
+- Run everything **from the repo root**. Scripts use paths relative to it. Notebooks `chdir('..')` themselves.
+- Earth Engine project `fire-risk-analysis-497821`, which is already authenticated on this machine.
+- Credentials live outside the repo: `~/.firms_map_key` (NASA FIRMS API) and `~/.cdsapirc` (Copernicus EWDS). `scripts/config.py` (OpenWeatherMap key, used by the app) is git-ignored.
+- `data/` sits in iCloud-synced Documents. Large old files (`fire_archive_*.csv`, `firms_clean.csv`, `ne_india.osm.pbf`) are often **dataless placeholders**, and reading one blocks indefinitely. Check with `ls -lO` (look for `dataless`) before opening. v4 doesn't need them.
+
+## v4 pipeline (scripts/*_v4.py → data/v4/ → results/v4/)
+
+Run in order. Each step is idempotent and has a documenting notebook (24–29) that skips the script when its outputs exist (`RERUN = True` to force):
+
+| Step | Script | Notebook |
+|---|---|---|
+| Fire detections (FIRMS API, VIIRS S-NPP 2020–23) | `fetch_firms_v4.py` | 24 |
+| Grid, labels, samples | `build_labels_v4.py` | 24 |
+| ERA5-Land daily per cell | `export_era5_v4.py` | 25 |
+| Static, yearly and monthly cell features (GEE) | `export_cell_features_v4.py` | 26 |
+| OSM railway/river/road/tea distances + WDPA protected-area / reserve-forest edges | `infra_distance_v4.py` | 26 |
+| Cross-border and upwind fire context (needs FIRMS + ERA5 wind) | `fire_context_v4.py` | 26 |
+| CEMS FWI baseline (GRIB via cdsapi) | `download_cems_fwi_v4.py` | 27 |
+| Feature join | `build_features_v4.py` | 28 |
+| XGBoost random search on spatial folds → `results/v4/best_params_xgboost.json` | `tune_v4.py` | 29 |
+| Training and evaluation (reads the tuned params if present) | `train_eval_v4.py` | 29 |
+
+Regenerate a notebook's inline outputs with `~/miniforge3/envs/fireenv/bin/jupyter nbconvert --to notebook --execute --inplace notebooks/29_v4_train_eval.ipynb`. There is no test suite. The correctness checks are `assert`s inside the scripts (`check()` in `build_labels_v4.py` and the leakage assertion in `build_features_v4.py`), and they run on every execution.
+
+## Design invariants (breaking these silently re-inflates results)
+
+- **Grid**: 0.1° cells centred on multiples of 0.1°, aligned with ERA5-Land pixels. `build_grid()` in `build_labels_v4.py` is the single source of truth and is imported by the export scripts. `cell_id` is deterministic.
+- **Positives** are fire *onsets*: a cell-day with a detection and no detection in that cell for the previous `ONSET_GAP_DAYS` (7).
+- **Negatives** come only from the same *at-risk* pool: not a fire day and not within 7 days after one in that cell. Do **not** add a spatial or temporal buffer around fires. A buffer makes the fire-history features separate the classes by construction. `build_features_v4.py` asserts `fires_cell_7d == 0` for every row.
+- **Training** (2021–22) uses one date-matched negative per positive, so the model can't learn seasonality. **Test** (2023) is all onsets plus a 5% uniform sample of at-risk cell-days with `weight = 20`, i.e. true prevalence of about 0.7%. Every test metric must pass `sample_weight`.
+- Scores are converted to probabilities with a **per-month prior correction** (`monthly_prior` from `data/v4/at_risk_by_month.csv`, training years only). That corrected probability is what gets evaluated, so it is comparable to FWI and to monthly climatology.
+- **No feature may use information from day t or later**: weather is lagged to t-1, monthly composites come from the previous month, yearly layers from the previous year, and fire history is strictly before t.
+- `MAIN_MODEL` is selected by spatial-block CV (1° blocks) on the training years, never on 2023. Ablation, importance and bootstrap differences use it.
+- `FEATURE_GROUPS` in `build_features_v4.py` defines the feature set and the ablation groups. `train_eval_v4.py` imports it.
+
+## Legacy
+
+Notebooks 01–23, `scripts/app.py` (Streamlit app, v3 model), `models/` and `data/final_dataset_v3.csv` are the old pipeline. Keep them for reference. Their numbers and the PNGs `models/roc_comparison.png` / `roc_three_way.png` (hand-drawn V1 curve) must not be used in the paper. `CDAC_Handoff.md` describes v1/v2.
+
+## Conventions
+
+- Commits and files carry no Claude/AI attribution. The user commits under their own name, often running the git commands themselves.
+
 <!-- dgc-policy-v11 -->
 # Dual-Graph Context Policy
 

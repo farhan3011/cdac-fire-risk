@@ -7,9 +7,9 @@
 - Positives are onsets: no fire in the same cell in the previous 7 days. Negatives are drawn from the same at-risk pool, with no wider buffer, because a buffer leaks through the fire-history features. Training uses date-matched negatives; the 2023 test set is weighted to true prevalence.
 - Scores are prior-corrected with a per-month prior from 2021–22. The main model is chosen by spatial CV on 2021–22 (currently XGBoost). All features use data up to t-1.
 
-**Results (results/v4, 2023 test, prevalence 0.71%):** XGBoost (selected by spatial CV) has ROC-AUC 0.914 and PR-AUC 0.093, with 71% of fires in the top 10% of area. CEMS FWI scores 0.809, monthly climatology 0.797, so XGBoost beats FWI by +0.105 AUC (CI 0.084–0.131).
+**Results (results/v4, 2023 test, prevalence 0.71%, 56 features, tuned XGBoost):** ROC-AUC 0.916 (CI 0.906–0.924), PR-AUC 0.101, 70% of fires in the top 10% of area. CEMS FWI scores 0.809. Removing the fire-context group lowers PR-AUC from 0.100 to 0.093. Forest-edge and anomaly groups add about 0.
 
 **Next Steps:**
-- Tune the models on spatial folds; produce a grouped SHAP figure; compare all fires with forest-masked fires.
-- Rewrite the paper around v4: the FWI gap, the ablation, and the v3 to v4 inflation story.
-- The v4 scripts are committed as 05759ab and pushed. The OpenWeatherMap key has been rotated.
+- Commit the scripts and notebooks. Then: CIs on the ablation differences, grouped SHAP, the forest-masked task.
+- Extend to 2013–2023 (FIRMS API, ERA5, monthly layers) for testing on multiple years.
+- Rewrite the paper around v4.

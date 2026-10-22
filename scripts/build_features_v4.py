@@ -4,7 +4,8 @@
 - vegetation / LST / SAR: previous calendar month composite
 - land cover cropland fraction, night lights: previous year
 - fire history: fire cell-days strictly before t (same cell 365 d, 3x3 neighbourhood 7/30 d)
-- static: terrain, WorldCover fractions, population, infrastructure distance
+- static: terrain, WorldCover fractions, population, infrastructure, protected-area / reserve-forest / tea edges
+- anomalies vs each cell's 2021-22 calendar-month mean; cross-border and upwind fire context (fire_context_v4.py)
 
 Run from repo root after the exports are in data/v4/:  python scripts/build_features_v4.py
 """
@@ -22,13 +23,19 @@ DRY_MM = 1.0  # a day with < 1 mm precipitation counts as dry
 FEATURE_GROUPS = {
     "weather_t1": ["t2m_c", "tmax_c", "rh", "vpd_kpa", "wind_ms", "precip_mm", "soil_moisture"],
     "antecedent": ["precip_7d", "precip_30d", "dry_days_run", "tmax_7d", "vpd_7d", "soil_moisture_7d"],
+    "fire_danger": ["fwi_t1", "ffmc_t1", "dmc_t1", "dc_t1", "isi_t1", "bui_t1"],  # CEMS FWI system, day t-1
     "calendar": ["doy_sin", "doy_cos"],
     "vegetation_sar": ["ndvi_prev", "ndmi_prev", "lst_prev", "sar_vv_prev", "sar_vh_prev", "sar_ratio_prev"],
     "landscape": ["elevation", "slope", "frac_tree", "frac_shrub", "frac_grass", "frac_crop"],
     "human": ["pop_density", "frac_built", "nightlights_prev", "frac_cropland_modis_prev",
               "dist_to_railway_km", "dist_to_road_km", "dist_to_river_km"],
     "fire_history": ["fires_cell_365d", "fires_nb_7d", "fires_nb_30d"],
+    "anomalies": ["ndvi_anom_prev", "ndmi_anom_prev", "lst_anom_prev", "precip_30d_anom"],
+    "forest_edge": ["dist_to_protected_area_edge_km", "inside_protected_area",
+                    "dist_to_reserve_forest_edge_km", "inside_reserve_forest", "dist_to_tea_estate_km"],
+    "fire_context": ["xborder_25km_7d", "xborder_50km_7d", "upwind_1d", "upwind_3d"],
 }
+CLIM_YEARS = [2021, 2022]  # anomaly climatologies from training years only (no 2023 information)
 
 
 def weather(era5):
@@ -59,6 +66,10 @@ def weather(era5):
     wet = (lag.precip_mm >= DRY_MM) | lag.precip_mm.isna()
     run_id = wet.groupby(w.cell_id).cumsum()
     out["dry_days_run"] = (~wet).groupby([w.cell_id, run_id]).cumsum()
+    # ponytail: 2-year climatology (data starts Dec 2020); extend ERA5 back for a 30-year normal
+    month = out.date.dt.month
+    clim = out[out.date.dt.year.isin(CLIM_YEARS)].groupby([out.cell_id, month]).precip_30d.mean()
+    out["precip_30d_anom"] = out.precip_30d - clim.reindex(pd.MultiIndex.from_arrays([out.cell_id, month])).to_numpy()
     return out
 
 
@@ -95,6 +106,12 @@ if __name__ == "__main__":
     monthly = monthly.rename(columns={"month": "prev_month", "ndvi": "ndvi_prev", "ndmi": "ndmi_prev",
                                       "lst_day": "lst_prev", "sar_vv": "sar_vv_prev", "sar_vh": "sar_vh_prev"})
     monthly["sar_ratio_prev"] = monthly.sar_vh_prev - monthly.sar_vv_prev  # dB difference = VH/VV ratio
+    cal = monthly.prev_month.str[5:7].astype(int)
+    train_rows = monthly.prev_month.str[:4].astype(int).isin(CLIM_YEARS)
+    for v in ["ndvi", "ndmi", "lst"]:
+        c = monthly[train_rows].groupby([monthly.cell_id, cal])[f"{v}_prev"].mean()
+        monthly[f"{v}_anom_prev"] = monthly[f"{v}_prev"] - c.reindex(
+            pd.MultiIndex.from_arrays([monthly.cell_id, cal])).to_numpy()
     s = s.merge(monthly, on=["cell_id", "prev_month"], how="left")
 
     s["prev_year"] = s.date.dt.year - 1
@@ -102,6 +119,12 @@ if __name__ == "__main__":
                                     "frac_cropland_modis": "frac_cropland_modis_prev"})
     s = s.merge(yearly, on=["cell_id", "prev_year"], how="left")
     s = s.merge(static, on="cell_id", how="left").merge(infra, on="cell_id", how="left")
+
+    fwi = pd.read_csv(OUT / "cems_fwi_v4.csv", parse_dates=["date"])
+    fwi["date"] += pd.Timedelta(days=1)  # value of day t-1 is known on day t
+    fwi = fwi.rename(columns={c: f"{c}_t1" for c in ["fwi", "ffmc", "dmc", "dc", "isi", "bui"]})
+    s = s.merge(fwi, on=["cell_id", "date"], how="left")
+    s = s.merge(pd.read_csv(OUT / "fire_context_v4.csv", parse_dates=["date"]), on=["cell_id", "date"], how="left")
 
     doy = s.date.dt.dayofyear
     s["doy_sin"], s["doy_cos"] = np.sin(2 * np.pi * doy / 365.25), np.cos(2 * np.pi * doy / 365.25)

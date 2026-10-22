@@ -12,6 +12,7 @@
 
 Run from repo root:  python scripts/train_eval_v4.py   -> results/v4/
 """
+import json
 import sys
 from pathlib import Path
 
@@ -36,9 +37,18 @@ from build_labels_v4 import OUT, SEED, START, TEST_YEAR  # noqa: E402
 RES_DIR = Path("results/v4")
 N_BOOT = 500
 BLOCK_DEG = 1.0
-ABLATION = ["weather_t1", "calendar", "antecedent", "vegetation_sar", "landscape", "human", "fire_history"]
+ABLATION = ["weather_t1", "calendar", "antecedent", "fire_danger", "anomalies", "vegetation_sar", "landscape",
+            "human", "forest_edge", "fire_history", "fire_context"]
 ALL = [f for g in FEATURE_GROUPS.values() for f in g]
 MAIN_MODEL = None  # chosen by select_main_model() on spatial folds of the training years, never on 2023
+
+
+def xgb_params():
+    """Tuned on spatial folds of the training years by tune_v4.py, else the defaults."""
+    f = RES_DIR / "best_params_xgboost.json"
+    if f.exists():
+        return json.load(open(f))
+    return {"n_estimators": 400, "max_depth": 6, "learning_rate": 0.05, "subsample": 0.8, "colsample_bytree": 0.8}
 
 
 def models():
@@ -48,8 +58,7 @@ def models():
         "random_forest": make_pipeline(imp(), RandomForestClassifier(
             n_estimators=500, min_samples_leaf=5, n_jobs=-1, random_state=SEED)),
         "hist_gb": HistGradientBoostingClassifier(random_state=SEED),
-        "xgboost": XGBClassifier(n_estimators=400, max_depth=6, learning_rate=0.05, subsample=0.8,
-                                 colsample_bytree=0.8, random_state=SEED, n_jobs=-1),
+        "xgboost": XGBClassifier(**xgb_params(), random_state=SEED, n_jobs=-1),
     }
 
 
@@ -211,10 +220,11 @@ if __name__ == "__main__":
         m = models()[MAIN_MODEL].fit(train[used], train.fire)
         abl.append({"added_group": g, "n_features": len(used),
                     **metrics(y_te, correct(m.predict_proba(test[used])[:, 1]), w_te, clim)})
-    no_hist = [f for f in ALL if f not in FEATURE_GROUPS["fire_history"]]
-    m = models()[MAIN_MODEL].fit(train[no_hist], train.fire)
-    abl.append({"added_group": "all_except_fire_history", "n_features": len(no_hist),
-                **metrics(y_te, correct(m.predict_proba(test[no_hist])[:, 1]), w_te, clim)})
+    for g in ["fire_history", "fire_context", "forest_edge"]:  # leave-one-group-out for the new drivers
+        keep = [f for f in ALL if f not in FEATURE_GROUPS[g]]
+        m = models()[MAIN_MODEL].fit(train[keep], train.fire)
+        abl.append({"added_group": f"all_except_{g}", "n_features": len(keep),
+                    **metrics(y_te, correct(m.predict_proba(test[keep])[:, 1]), w_te, clim)})
     pd.DataFrame(abl).to_csv(RES_DIR / "ablation.csv", index=False)
     print(pd.DataFrame(abl).round(4).to_string(index=False))
 
