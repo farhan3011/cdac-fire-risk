@@ -25,3 +25,9 @@ notebooks/cache/
 config.py
 .dual-graph/
 .claude
+
+# Local notes (not for the public repo)
+CLAUDE.md
+GEMINI.md
+CDAC_Handoff.md
+CONTEXT.md
